@@ -1,0 +1,849 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// 1. AUTHENTICATION & USER IDENTITY
+// ============================================================
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  username            String    @unique
+  passwordHash        String?
+  googleId            String?   @unique
+  emailVerified       DateTime?
+  role                String    @default("LEARNER")
+  isActive            Boolean   @default(true)
+  onboardingCompleted Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  profile                UserProfile?
+  sessions               AuthSession[]
+  verificationTokens     EmailVerificationToken[]
+  passwordResetTokens    PasswordResetToken[]
+  languages              UserLanguage[]
+  onboardingPreference   OnboardingPreference?
+  settings               UserSettings?
+  characterCustomization CharacterCustomization?
+  roomCustomization      RoomCustomization?
+  userThemes             UserTheme[]
+  locationProgress       UserLocationProgress[]
+  learningSessions       LearningSession[]
+  learningProgress       LearningProgress[]
+  exerciseAttempts       ExerciseAttempt[]
+  vocabularyProgress     VocabularyProgress[]
+  grammarProgress        GrammarProgress[]
+  speakingAttempts       SpeakingAttempt[]
+  listeningAttempts      ListeningAttempt[]
+  spellingAttempts       SpellingAttempt[]
+  conversationSessions   ConversationSession[]
+  xpTransactions         XPTransaction[]
+  coinTransactions       CoinTransaction[]
+  inventory              UserInventory[]
+  purchases              Purchase[]
+  achievements           UserAchievement[]
+  streak                 Streak?
+  dailyGoals             DailyGoal[]
+  heartBalance           HeartBalance?
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  leaderboardEntries     LeaderboardEntry[]
+  aiUsageLogs            AIUsageLog[]
+  friendsInitiated       FriendConnection[]      @relation("FriendInitiator")
+  friendsReceived        FriendConnection[]      @relation("FriendReceiver")
+
+  @@index([email])
+  @@index([username])
+}
+
+model AuthSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  fullName        String
+  displayName     String
+  avatarUrl       String?
+  bio             String?
+  totalXp         Int      @default(0)
+  coins           Int      @default(100)
+  lessonsDone     Int      @default(0)
+  wordsLearned    Int      @default(0)
+  accuracyAvg     Float    @default(0)
+  learningMinutes Int      @default(0)
+  timezone        String   @default("UTC")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FriendConnection {
+  id          String   @id @default(cuid())
+  initiatorId String
+  receiverId  String
+  status      String   @default("ACCEPTED")
+  createdAt   DateTime @default(now())
+
+  initiator User @relation("FriendInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
+  receiver  User @relation("FriendReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([initiatorId, receiverId])
+}
+
+// ============================================================
+// 2. LANGUAGES, ONBOARDING & SETTINGS
+// ============================================================
+
+model Language {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  nativeName  String
+  countryName String
+  countryCode String
+  speechLang  String
+  cefrSupport Boolean  @default(true)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  userLanguages      UserLanguage[]
+  countryEnvironment CountryEnvironment?
+  locations          LearningLocation[]
+  units              Unit[]
+  topics             Topic[]
+  vocabulary         Vocabulary[]
+  exercises          Exercise[]
+
+  @@index([code])
+}
+
+model UserLanguage {
+  id               String   @id @default(cuid())
+  userId           String
+  languageId       String
+  proficiency      String   @default("beginner")
+  nativeLanguage   String   @default("English")
+  dailyTargetMins  Int      @default(10)
+  learningPurpose  String   @default("travel")
+  difficulty       String   @default("standard")
+  xpEarned         Int      @default(0)
+  isCurrent        Boolean  @default(false)
+  startedAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, languageId])
+  @@index([userId, isCurrent])
+}
+
+model OnboardingPreference {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  targetLanguageCode  String
+  nativeLanguage      String   @default("English")
+  proficiency         String   @default("beginner")
+  dailyTargetMinutes  Int      @default(10)
+  learningPurpose     String   @default("travel")
+  preferredDifficulty String   @default("standard")
+  countryEnvironment  String   @default("french")
+  seasonalTheme       String   @default("classic")
+  companionOutfit     String   @default("paris-beret")
+  companionHeadphones String   @default("sky-blue")
+  completedSteps      Int      @default(1)
+  completedAt         DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSettings {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  musicEnabled        Boolean  @default(false)
+  soundEffectsEnabled Boolean  @default(true)
+  musicVolume         Float    @default(0.45)
+  selectedTrack       String   @default("country-ambience")
+  reducedMotion       Boolean  @default(false)
+  companionVisible    Boolean  @default(true)
+  heartSystemEnabled  Boolean  @default(true)
+  leaderboardVisible  Boolean  @default(true)
+  autoPlayAudio       Boolean  @default(true)
+  speechSpeed         Float    @default(1.0)
+  timezone            String   @default("UTC")
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// 3. COMPANION CHARACTER, ENVIRONMENTS, THEMES & LOCATIONS
+// ============================================================
+
+model CharacterOutfit {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  category      String
+  countryCode   String?
+  seasonalSlug  String?
+  priceCoins    Int      @default(0)
+  isDefault     Boolean  @default(false)
+  paletteJson   Json
+  previewConfig Json
+  createdAt     DateTime @default(now())
+}
+
+model CharacterCustomization {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  outfitSlug     String   @default("paris-beret")
+  hairstyle      String   @default("flowing-dark")
+  headphonesSlug String   @default("sky-blue")
+  hairAccessory  String   @default("none")
+  hatSlug        String   @default("none")
+  scarfSlug      String   @default("none")
+  shoesSlug      String   @default("classic-loafers")
+  accessorySlug  String   @default("tablet")
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RoomCustomization {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  wallDecorSlug  String   @default("country-posters")
+  furnitureSlug  String   @default("cozy-desk")
+  lightingSlug   String   @default("warm-lamp")
+  plantSlug      String   @default("lavender-pot")
+  posterSlug     String   @default("landmark-print")
+  deskObjectSlug String   @default("notebook-coffee")
+  decorAccessory String   @default("fairy-lights")
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Theme {
+  id            String      @id @default(cuid())
+  slug          String      @unique
+  name          String
+  description   String
+  accentColor   String
+  ambienceTrack String
+  isPremium     Boolean     @default(false)
+  priceCoins    Int         @default(0)
+  userThemes    UserTheme[]
+}
+
+model UserTheme {
+  id         String   @id @default(cuid())
+  userId     String
+  themeId    String
+  isActive   Boolean  @default(false)
+  unlockedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme Theme @relation(fields: [themeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, themeId])
+}
+
+model CountryEnvironment {
+  id            String   @id @default(cuid())
+  languageId    String   @unique
+  slug          String   @unique
+  title         String
+  cityName      String
+  landmarkName  String
+  paletteJson   Json
+  ambienceTrack String
+  propsJson     Json
+
+  language Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+}
+
+model LearningLocation {
+  id                 String                 @id @default(cuid())
+  languageId         String
+  slug               String
+  orderIndex         Int
+  name               String
+  subtitle           String
+  sceneType          String
+  description        String
+  objectivesJson     Json
+  vocabularyJson     Json
+  requiredXp         Int                    @default(0)
+  rewardXp           Int                    @default(30)
+  rewardCoins        Int                    @default(15)
+  interactiveObjects Json
+  language           Language               @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  progress           UserLocationProgress[]
+
+  @@unique([languageId, slug])
+  @@index([languageId, orderIndex])
+}
+
+model UserLocationProgress {
+  id            String           @id @default(cuid())
+  userId        String
+  locationId    String
+  status        String           @default("LOCKED")
+  starsEarned   Int              @default(0)
+  timesVisited  Int              @default(0)
+  completedAt   DateTime?
+  lastVisitedAt DateTime?
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location LearningLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, locationId])
+}
+
+// ============================================================
+// 4. CURRICULUM, LESSONS, EXERCISES & LEARNING SESSIONS
+// ============================================================
+
+model Unit {
+  id          String   @id @default(cuid())
+  languageId  String
+  orderIndex  Int
+  title       String
+  description String
+  cefrLevel   String   @default("A1")
+  proficiency String   @default("beginner")
+
+  language Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  lessons  Lesson[]
+
+  @@unique([languageId, orderIndex])
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  languageId  String
+  slug        String
+  name        String
+  category    String
+  description String
+  cefrLevel   String   @default("A1")
+  isGrammar   Boolean  @default(false)
+
+  language         Language           @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  lessons          Lesson[]
+  learningProgress LearningProgress[]
+  grammarProgress  GrammarProgress[]
+
+  @@unique([languageId, slug])
+}
+
+model Lesson {
+  id             String   @id @default(cuid())
+  unitId         String
+  topicId        String
+  orderIndex     Int
+  title          String
+  description    String
+  difficulty     String   @default("beginner")
+  estimatedMins  Int      @default(5)
+  xpReward       Int      @default(25)
+  coinReward     Int      @default(10)
+  grammarGuide   Json?
+  locationSlug   String?
+
+  unit             Unit               @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  topic            Topic              @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  exercises        Exercise[]
+  learningSessions LearningSession[]
+
+  @@unique([unitId, orderIndex])
+}
+
+model Exercise {
+  id              String   @id @default(cuid())
+  languageId      String
+  lessonId        String?
+  topicSlug       String
+  difficulty      String   @default("beginner")
+  questionType    String
+  question        String
+  promptData      Json?
+  optionsJson     Json?
+  correctAnswer   String
+  acceptedAnswers Json
+  translation     String
+  explanation     String
+  pronunciation   String?
+  xpReward        Int      @default(10)
+  source          String   @default("curated")
+  createdAt       DateTime @default(now())
+
+  language Language          @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  lesson   Lesson?           @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  attempts ExerciseAttempt[]
+
+  @@index([languageId, topicSlug, difficulty])
+}
+
+model LearningSession {
+  id              String    @id @default(cuid())
+  userId          String
+  lessonId        String?
+  languageCode    String
+  topicSlug       String
+  difficulty      String    @default("beginner")
+  requestedCount  Int       @default(10)
+  currentIndex    Int       @default(0)
+  exerciseIdsJson Json
+  correctCount    Int       @default(0)
+  incorrectCount  Int       @default(0)
+  xpEarned        Int       @default(0)
+  coinsEarned     Int       @default(0)
+  durationSeconds Int       @default(0)
+  sourceMode      String    @default("curated")
+  status          String    @default("ACTIVE")
+  idempotencyKey  String?   @unique
+  startedAt       DateTime  @default(now())
+  completedAt     DateTime?
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson   Lesson?           @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  attempts ExerciseAttempt[]
+
+  @@index([userId, status])
+}
+
+model ExerciseAttempt {
+  id              String   @id @default(cuid())
+  userId          String
+  sessionId       String
+  exerciseId      String
+  submittedAnswer String
+  isCorrect       Boolean
+  responseTimeMs  Int      @default(0)
+  xpAwarded       Int      @default(0)
+  feedback        String?
+  createdAt       DateTime @default(now())
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session  LearningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isCorrect])
+  @@index([sessionId])
+}
+
+model LearningProgress {
+  id                String   @id @default(cuid())
+  userId            String
+  topicId           String
+  masteryLevel      String   @default("NEW")
+  masteryScore      Float    @default(0)
+  attemptsCount     Int      @default(0)
+  correctCount      Int      @default(0)
+  currentDifficulty String   @default("beginner")
+  lastPracticedAt   DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+// ============================================================
+// 5. VOCABULARY, GRAMMAR, SPEAKING, LISTENING, SPELLING & AI TUTOR
+// ============================================================
+
+model Vocabulary {
+  id                 String   @id @default(cuid())
+  languageId         String
+  topicSlug          String
+  word               String
+  translation        String
+  phonetic           String
+  partOfSpeech       String   @default("noun")
+  exampleSentence    String
+  exampleTranslation String
+  audioHint          String?
+  difficulty         String   @default("beginner")
+  createdAt          DateTime @default(now())
+
+  language Language             @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  progress VocabularyProgress[]
+
+  @@unique([languageId, word])
+  @@index([languageId, topicSlug])
+}
+
+model VocabularyProgress {
+  id             String    @id @default(cuid())
+  userId         String
+  vocabularyId   String
+  masteryScore   Float     @default(0)
+  repetitions    Int       @default(0)
+  intervalDays   Int       @default(1)
+  easeFactor     Float     @default(2.5)
+  isFavourite    Boolean   @default(false)
+  wrongCount     Int       @default(0)
+  nextReviewAt   DateTime  @default(now())
+  lastReviewedAt DateTime?
+  learnedAt      DateTime  @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, vocabularyId])
+  @@index([userId, nextReviewAt])
+}
+
+model GrammarProgress {
+  id             String   @id @default(cuid())
+  userId         String
+  topicId        String
+  conceptKey     String
+  masteryScore   Float    @default(0)
+  exercisesDone  Int      @default(0)
+  correctCount   Int      @default(0)
+  notes          String?
+  lastStudiedAt  DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId, conceptKey])
+}
+
+model SpeakingAttempt {
+  id               String   @id @default(cuid())
+  userId           String
+  languageCode     String
+  expectedText     String
+  recognizedText   String
+  similarityScore  Float
+  feedback         String
+  provider         String   @default("web-speech-api")
+  createdAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, languageCode])
+}
+
+model ListeningAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  languageCode String
+  promptText   String
+  userAnswer   String
+  isCorrect    Boolean
+  playbackRate Float    @default(1.0)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, languageCode])
+}
+
+model SpellingAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  languageCode String
+  targetWord   String
+  userSpelling String
+  mode         String   @default("listen_and_spell")
+  isCorrect    Boolean
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, languageCode])
+}
+
+model ConversationSession {
+  id           String                @id @default(cuid())
+  userId       String
+  languageCode String
+  scenarioSlug String
+  scenarioName String
+  mode         String                @default("beginner")
+  character    String                @default("Local Companion")
+  status       String                @default("ACTIVE")
+  turnsCount   Int                   @default(0)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ConversationMessage[]
+
+  @@index([userId, languageCode])
+}
+
+model ConversationMessage {
+  id           String   @id @default(cuid())
+  sessionId    String
+  sender       String
+  content      String
+  translation  String?
+  correction   String?
+  grammarTip   String?
+  vocabulary   Json?
+  source       String   @default("fallback")
+  createdAt    DateTime @default(now())
+
+  session ConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+// ============================================================
+// 6. GAMIFICATION, ECONOMY, SHOP, ACHIEVEMENTS & LEADERBOARD
+// ============================================================
+
+model XPTransaction {
+  id             String   @id @default(cuid())
+  userId         String
+  amount         Int
+  reason         String
+  referenceId    String?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CoinTransaction {
+  id             String   @id @default(cuid())
+  userId         String
+  amount         Int
+  reason         String
+  referenceId    String?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ShopItem {
+  id          String          @id @default(cuid())
+  slug        String          @unique
+  name        String
+  description String
+  category    String
+  priceCoins  Int
+  imageSlug   String
+  metadata    Json?
+  isConsumable Boolean        @default(false)
+  isActive    Boolean         @default(true)
+  inventory   UserInventory[]
+  purchases   Purchase[]
+}
+
+model UserInventory {
+  id         String   @id @default(cuid())
+  userId     String
+  shopItemId String
+  quantity   Int      @default(1)
+  isEquipped Boolean  @default(false)
+  acquiredAt DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopItem ShopItem @relation(fields: [shopItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, shopItemId])
+}
+
+model Purchase {
+  id             String   @id @default(cuid())
+  userId         String
+  shopItemId     String
+  pricePaid      Int
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopItem ShopItem @relation(fields: [shopItemId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Achievement {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  name        String
+  description String
+  category    String
+  icon        String
+  targetValue Int               @default(1)
+  xpReward    Int               @default(50)
+  coinReward  Int               @default(25)
+  users       UserAchievement[]
+}
+
+model UserAchievement {
+  id            String    @id @default(cuid())
+  userId        String
+  achievementId String
+  progressValue Int       @default(0)
+  unlockedAt    DateTime?
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+}
+
+model Streak {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  currentStreak  Int       @default(0)
+  longestStreak  Int       @default(0)
+  freezeCount    Int       @default(1)
+  lastActiveDate DateTime?
+  historyDates   Json      @default("[]")
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyGoal {
+  id             String   @id @default(cuid())
+  userId         String
+  dateKey        String
+  targetMinutes  Int      @default(10)
+  minutesDone    Int      @default(0)
+  xpEarned       Int      @default(0)
+  goalReached    Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+}
+
+model HeartBalance {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  currentHearts  Int      @default(5)
+  maxHearts      Int      @default(5)
+  lastRegenAt    DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  actionUrl String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  dailyReminder   Boolean  @default(true)
+  streakReminder  Boolean  @default(true)
+  weeklySummary   Boolean  @default(true)
+  achievementPush Boolean  @default(true)
+  browserPush     Boolean  @default(false)
+  emailEnabled    Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LeaderboardEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  periodKey String
+  scope     String   @default("weekly")
+  xpScore   Int      @default(0)
+  streak    Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodKey, scope])
+  @@index([scope, periodKey, xpScore])
+}
+
+model AIUsageLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  agentName    String
+  provider     String
+  model        String
+  promptTokens Int      @default(0)
+  outputTokens Int      @default(0)
+  durationMs   Int      @default(0)
+  usedFallback Boolean  @default(false)
+  status       String   @default("success")
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
